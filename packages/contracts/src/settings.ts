@@ -32,6 +32,21 @@ export const SidebarProjectGroupingMode = Schema.Literals([
 ]);
 export type SidebarProjectGroupingMode = typeof SidebarProjectGroupingMode.Type;
 export const DEFAULT_SIDEBAR_PROJECT_GROUPING_MODE: SidebarProjectGroupingMode = "repository";
+export const CompletionSoundOption = Schema.Literals([
+  "chime",
+  "ping",
+  "bell",
+  "synth",
+  "xylophone",
+  "t3",
+  "t3-voice",
+  "celebration",
+  "arcade",
+  "bubble",
+  "cosmic",
+]);
+export type CompletionSoundOption = typeof CompletionSoundOption.Type;
+export const DEFAULT_COMPLETION_SOUND: CompletionSoundOption = "chime";
 
 export const ClientSettingsSchema = Schema.Struct({
   confirmThreadArchive: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -52,6 +67,12 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   timestampFormat: TimestampFormat.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_TIMESTAMP_FORMAT)),
+  ),
+  enableTurnCompletionSound: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
+  turnCompletionSound: CompletionSoundOption.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_COMPLETION_SOUND)),
   ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
