@@ -540,48 +540,45 @@ function applyRecoveredEventBatch(
     void activeService?.queryInvalidationThrottler.maybeExecute();
   }
 
-  // Snapshot session states before the store update for completion sound
-  // detection.  We track session-set events because the sound should fire when
-  // the session transitions OUT of "running" (agent is done), not on individual
-  // turn completions — in agentic workflows the agent may complete many turns
-  // back-to-back while the session stays "running".
+  // Snapshot orchestration status before the store update for completion sound.
+  // The sound should only fire when the session's orchestrationStatus transitions
+  // OUT of "running" — that's when the agent truly finishes all work (including
+  // tool calls). Individual turn completions happen mid-execution and should NOT
+  // trigger the sound.
   const soundCandidateThreadIds = new Set<string>();
   for (const event of events) {
     if (event.type === "thread.session-set") {
       soundCandidateThreadIds.add(event.payload.threadId);
     }
   }
-  const preBatchSessionStates = new Map<string, { sessionStatus: string | undefined; turnState: string | undefined }>();
+  const preBatchOrchestrationStates = new Map<string, string | undefined>();
   if (soundCandidateThreadIds.size > 0) {
     const state = useStore.getState();
     for (const threadId of soundCandidateThreadIds) {
       const thread = selectThreadByRef(state, scopeThreadRef(environmentId, threadId as ThreadId));
-      preBatchSessionStates.set(threadId, {
-        sessionStatus: thread?.session?.status,
-        turnState: thread?.latestTurn?.state,
-      });
+      preBatchOrchestrationStates.set(threadId, thread?.session?.orchestrationStatus);
     }
   }
 
   useStore.getState().applyOrchestrationEvents(uiEvents, environmentId);
 
-  // Fire completion sound when a session transitions from actively running to a
-  // settled state (idle, ready, stopped, etc.) with a completed turn.  This
-  // ensures the sound only plays once when the agent truly finishes all work.
-  if (preBatchSessionStates.size > 0) {
+  // Fire completion sound when orchestrationStatus transitions from "running"
+  // to a natural completion state (ready, idle).
+  if (preBatchOrchestrationStates.size > 0) {
     const clientSettings = getClientSettingsSnapshot();
     if (clientSettings.enableTurnCompletionSound) {
       const postState = useStore.getState();
-      for (const [threadId, prev] of preBatchSessionStates) {
-        // Only interested in sessions that were actively running before
-        if (prev.sessionStatus !== "running" && prev.sessionStatus !== "connecting") continue;
+      for (const [threadId, prevOrchStatus] of preBatchOrchestrationStates) {
+        if (prevOrchStatus !== "running") continue;
         const thread = selectThreadByRef(postState, scopeThreadRef(environmentId, threadId as ThreadId));
         if (!thread) continue;
-        // Session must have settled (no longer running)
-        const postSessionStatus = thread.session?.status;
-        if (postSessionStatus === "running" || postSessionStatus === "connecting") continue;
-        // And the latest turn must have completed (not interrupted/errored)
-        if (thread.latestTurn?.state !== "completed") continue;
+        if (thread.session?.orchestrationStatus === "running") continue;
+        // Don't play sound if the user manually stopped/interrupted the session.
+        // Check both orchestrationStatus and latestTurn.state because the server
+        // may report "ready" even for interrupted turns (race in ProviderRuntimeIngestion).
+        const postStatus = thread.session?.orchestrationStatus;
+        if (postStatus === "stopped" || postStatus === "interrupted") continue;
+        if (thread.latestTurn?.state === "interrupted" || thread.latestTurn?.state === "error") continue;
         playTurnCompletionSound(clientSettings.turnCompletionSound);
         break; // One sound per batch is enough
       }

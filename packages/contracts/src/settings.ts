@@ -39,7 +39,6 @@ export const CompletionSoundOption = Schema.Literals([
   "synth",
   "xylophone",
   "t3",
-  "t3-voice",
   "celebration",
   "arcade",
   "bubble",

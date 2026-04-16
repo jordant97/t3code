@@ -938,15 +938,13 @@ export function GeneralSettingsPanel() {
             ) : null
           }
           control={
-            <div className="flex items-center gap-2">
-              <Switch
-                checked={settings.enableTurnCompletionSound}
-                onCheckedChange={(checked) =>
-                  updateSettings({ enableTurnCompletionSound: Boolean(checked) })
-                }
-                aria-label="Play sound on task completion"
-              />
-            </div>
+            <Switch
+              checked={settings.enableTurnCompletionSound}
+              onCheckedChange={(checked) =>
+                updateSettings({ enableTurnCompletionSound: Boolean(checked) })
+              }
+              aria-label="Play sound on task completion"
+            />
           }
         />
 
