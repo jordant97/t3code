@@ -540,44 +540,48 @@ function applyRecoveredEventBatch(
     void activeService?.queryInvalidationThrottler.maybeExecute();
   }
 
-  // Snapshot turn states before the store update for completion sound detection
-  const turnCompletionCandidateThreadIds = new Set<string>();
+  // Snapshot session states before the store update for completion sound
+  // detection.  We track session-set events because the sound should fire when
+  // the session transitions OUT of "running" (agent is done), not on individual
+  // turn completions — in agentic workflows the agent may complete many turns
+  // back-to-back while the session stays "running".
+  const soundCandidateThreadIds = new Set<string>();
   for (const event of events) {
-    if (
-      (event.type === "thread.message-sent" && event.payload.role === "assistant" && !event.payload.streaming) ||
-      event.type === "thread.session-set"
-    ) {
-      turnCompletionCandidateThreadIds.add(event.payload.threadId);
+    if (event.type === "thread.session-set") {
+      soundCandidateThreadIds.add(event.payload.threadId);
     }
   }
-  const preBatchTurnStates = new Map<string, string | undefined>();
-  if (turnCompletionCandidateThreadIds.size > 0) {
+  const preBatchSessionStates = new Map<string, { sessionStatus: string | undefined; turnState: string | undefined }>();
+  if (soundCandidateThreadIds.size > 0) {
     const state = useStore.getState();
-    for (const threadId of turnCompletionCandidateThreadIds) {
+    for (const threadId of soundCandidateThreadIds) {
       const thread = selectThreadByRef(state, scopeThreadRef(environmentId, threadId as ThreadId));
-      preBatchTurnStates.set(threadId, thread?.latestTurn?.state);
+      preBatchSessionStates.set(threadId, {
+        sessionStatus: thread?.session?.status,
+        turnState: thread?.latestTurn?.state,
+      });
     }
   }
 
   useStore.getState().applyOrchestrationEvents(uiEvents, environmentId);
 
-  // Fire completion sound if a thread's turn completed AND the session is no
-  // longer actively running.  In agentic workflows the session may complete one
-  // turn and immediately start the next — we only want the sound when the agent
-  // has truly finished (session settled to a non-running state).
-  if (preBatchTurnStates.size > 0) {
+  // Fire completion sound when a session transitions from actively running to a
+  // settled state (idle, ready, stopped, etc.) with a completed turn.  This
+  // ensures the sound only plays once when the agent truly finishes all work.
+  if (preBatchSessionStates.size > 0) {
     const clientSettings = getClientSettingsSnapshot();
     if (clientSettings.enableTurnCompletionSound) {
       const postState = useStore.getState();
-      for (const [threadId, prevTurnState] of preBatchTurnStates) {
-        if (prevTurnState === "completed") continue;
+      for (const [threadId, prev] of preBatchSessionStates) {
+        // Only interested in sessions that were actively running before
+        if (prev.sessionStatus !== "running" && prev.sessionStatus !== "connecting") continue;
         const thread = selectThreadByRef(postState, scopeThreadRef(environmentId, threadId as ThreadId));
-        if (thread?.latestTurn?.state !== "completed") continue;
-        // Only play when the session is no longer actively running — if the
-        // agent immediately kicked off another turn the session would still be
-        // "running" or "connecting" and we should wait.
-        const sessionStatus = thread.session?.status;
-        if (sessionStatus === "running" || sessionStatus === "connecting") continue;
+        if (!thread) continue;
+        // Session must have settled (no longer running)
+        const postSessionStatus = thread.session?.status;
+        if (postSessionStatus === "running" || postSessionStatus === "connecting") continue;
+        // And the latest turn must have completed (not interrupted/errored)
+        if (thread.latestTurn?.state !== "completed") continue;
         playTurnCompletionSound(clientSettings.turnCompletionSound);
         break; // One sound per batch is enough
       }
