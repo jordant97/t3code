@@ -768,6 +768,235 @@ interface SidebarProjectThreadListProps {
   collapseThreadListForProject: (projectKey: string) => void;
 }
 
+// ---------------------------------------------------------------------------
+// Pinned section — renders all pinned threads above the project groups
+// ---------------------------------------------------------------------------
+
+const PinnedThreadItem = memo(function PinnedThreadItem({
+  thread,
+  projectName,
+  isActive,
+  threadKey,
+}: {
+  thread: SidebarThreadSummary;
+  projectName: string;
+  isActive: boolean;
+  threadKey: string;
+}) {
+  const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+  const lastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
+  const unpinThread = useUiStateStore((state) => state.unpinThread);
+  const router = useRouter();
+  const clearSelection = useThreadSelectionStore((state) => state.clearSelection);
+  const setSelectionAnchor = useThreadSelectionStore((state) => state.setAnchor);
+  const isSelected = useThreadSelectionStore((state) => state.selectedThreadKeys.has(threadKey));
+  const runningTerminalIds = useTerminalStateStore(
+    (state) =>
+      selectThreadTerminalState(state.terminalStateByThreadKey, threadRef).runningTerminalIds,
+  );
+  const threadStatus = resolveThreadStatusPill({
+    thread: { ...thread, lastVisitedAt },
+  });
+  const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds);
+  const isHighlighted = isActive || isSelected;
+
+  const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{
+    threadId: ThreadId;
+  }>({
+    onCopy: (ctx) => {
+      toastManager.add({
+        type: "success",
+        title: "Thread ID copied",
+        description: ctx.threadId,
+      });
+    },
+    onError: (error) => {
+      toastManager.add({
+        type: "error",
+        title: "Failed to copy thread ID",
+        description: error instanceof Error ? error.message : "An error occurred.",
+      });
+    },
+  });
+
+  const handleClick = useCallback(() => {
+    if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
+      clearSelection();
+    }
+    setSelectionAnchor(threadKey);
+    void router.navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(threadRef),
+    });
+  }, [clearSelection, router, setSelectionAnchor, threadKey, threadRef]);
+
+  const handleContextMenu = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+      void (async () => {
+        const api = readLocalApi();
+        if (!api) return;
+        const clicked = await api.contextMenu.show(
+          [
+            { id: "unpin", label: "Unpin thread" },
+            { id: "copy-thread-id", label: "Copy Thread ID" },
+          ],
+          { x: event.clientX, y: event.clientY },
+        );
+        if (clicked === "unpin") {
+          unpinThread(threadKey);
+        } else if (clicked === "copy-thread-id") {
+          copyThreadIdToClipboard(thread.id, { threadId: thread.id });
+        }
+      })();
+    },
+    [copyThreadIdToClipboard, thread.id, threadKey, unpinThread],
+  );
+
+  const rowButtonRender = useMemo(() => <div role="button" tabIndex={0} />, []);
+
+  return (
+    <SidebarMenuSubItem className="w-full">
+      <SidebarMenuSubButton
+        render={rowButtonRender}
+        size="sm"
+        isActive={isActive}
+        className={`${resolveThreadRowClassName({ isActive, isSelected })} relative isolate`}
+        onClick={handleClick}
+        onContextMenu={handleContextMenu}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+          {threadStatus && <ThreadStatusLabel status={threadStatus} />}
+          <span className="min-w-0 flex-1 truncate text-xs">
+            <span className="text-muted-foreground/50">{projectName}</span>
+            <span className="mx-0.5 text-muted-foreground/30">›</span>
+            <span>{thread.title}</span>
+          </span>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {terminalStatus && (
+            <span
+              role="img"
+              aria-label={terminalStatus.label}
+              title={terminalStatus.label}
+              className={`inline-flex items-center justify-center ${terminalStatus.colorClass}`}
+            >
+              <TerminalIcon className={`size-3 ${terminalStatus.pulse ? "animate-pulse" : ""}`} />
+            </span>
+          )}
+          <span className="pointer-events-none">
+            <span
+              className={`text-[10px] ${
+                isHighlighted
+                  ? "text-foreground/72 dark:text-foreground/82"
+                  : "text-muted-foreground/40"
+              }`}
+            >
+              {formatRelativeTimeLabel(
+                thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt,
+              )}
+            </span>
+          </span>
+        </div>
+      </SidebarMenuSubButton>
+    </SidebarMenuSubItem>
+  );
+});
+
+const SidebarPinnedSection = memo(function SidebarPinnedSection({
+  sortedProjects,
+  routeThreadKey,
+  threadFilterQuery,
+}: {
+  sortedProjects: readonly SidebarProjectSnapshot[];
+  routeThreadKey: string | null;
+  threadFilterQuery: string;
+}) {
+  const pinnedThreadKeys = useUiStateStore((state) => state.pinnedThreadKeys);
+  const sidebarThreads = useStore(useShallow(selectSidebarThreadsAcrossEnvironments));
+  const [collapsed, setCollapsed] = useState(false);
+
+  const projectNameByPhysicalKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const project of sortedProjects) {
+      map.set(scopedProjectKey(scopeProjectRef(project.environmentId, project.id)), project.name);
+      for (const ref of project.memberProjectRefs) {
+        map.set(scopedProjectKey(ref), project.name);
+      }
+    }
+    return map;
+  }, [sortedProjects]);
+
+  const pinnedThreads = useMemo(() => {
+    const result: Array<{ thread: SidebarThreadSummary; projectName: string; threadKey: string }> =
+      [];
+    for (const thread of sidebarThreads) {
+      if (thread.archivedAt !== null) continue;
+      const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+      if (!pinnedThreadKeys[threadKey]) continue;
+
+      if (threadFilterQuery.length > 0) {
+        const query = threadFilterQuery.toLowerCase();
+        if (
+          !thread.id.toLowerCase().includes(query) &&
+          !thread.title.toLowerCase().includes(query)
+        ) {
+          continue;
+        }
+      }
+
+      const physicalKey = scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId));
+      const projectName = projectNameByPhysicalKey.get(physicalKey) ?? "Unknown";
+      result.push({ thread, projectName, threadKey });
+    }
+    result.sort((a, b) => {
+      const aTime = a.thread.latestUserMessageAt ?? a.thread.updatedAt ?? a.thread.createdAt;
+      const bTime = b.thread.latestUserMessageAt ?? b.thread.updatedAt ?? b.thread.createdAt;
+      return bTime.localeCompare(aTime);
+    });
+    return result;
+  }, [sidebarThreads, pinnedThreadKeys, projectNameByPhysicalKey, threadFilterQuery]);
+
+  const handleToggle = useCallback(() => {
+    setCollapsed((c) => !c);
+  }, []);
+
+  if (pinnedThreads.length === 0) return null;
+
+  return (
+    <SidebarGroup className="px-2 pt-2 pb-0">
+      <div className="mb-1 flex items-center pl-2 pr-1.5">
+        <button
+          type="button"
+          className="flex cursor-pointer items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground/80"
+          onClick={handleToggle}
+        >
+          <ChevronRightIcon
+            className={`size-3 transition-transform duration-150 ${collapsed ? "" : "rotate-90"}`}
+          />
+          <PinIcon className="size-3 rotate-[-30deg]" />
+          <span>Pinned</span>
+        </button>
+      </div>
+      {!collapsed && (
+        <SidebarMenu>
+          <SidebarMenuSub className="mx-1 my-0 w-full translate-x-0 gap-0.5 overflow-hidden border-l-0 px-1.5 py-0">
+            {pinnedThreads.map(({ thread, projectName, threadKey }) => (
+              <PinnedThreadItem
+                key={threadKey}
+                thread={thread}
+                projectName={projectName}
+                threadKey={threadKey}
+                isActive={routeThreadKey === threadKey}
+              />
+            ))}
+          </SidebarMenuSub>
+        </SidebarMenu>
+      )}
+    </SidebarGroup>
+  );
+});
+
 const SidebarProjectThreadList = memo(function SidebarProjectThreadList(
   props: SidebarProjectThreadListProps,
 ) {
@@ -1127,16 +1356,12 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       );
     }
     const sorted = sortThreads(filteredThreads, threadSortOrder);
-    // Sort pinned threads to the top while preserving relative order
-    const pinned = sorted.filter(
-      (thread) =>
-        pinnedThreadKeys[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
-    );
-    const unpinned = sorted.filter(
+    // Pinned threads are shown in the dedicated pinned section above projects,
+    // so exclude them from the per-project list.
+    const visibleProjectThreads = sorted.filter(
       (thread) =>
         !pinnedThreadKeys[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
     );
-    const visibleProjectThreads = [...pinned, ...unpinned];
     const projectStatus = resolveProjectStatusIndicator(
       visibleProjectThreads.map((thread) => resolveProjectThreadStatus(thread)),
     );
@@ -2624,6 +2849,11 @@ const SidebarProjectsContent = memo(function SidebarProjectsContent(
           </Alert>
         </SidebarGroup>
       ) : null}
+      <SidebarPinnedSection
+        sortedProjects={sortedProjects}
+        routeThreadKey={routeThreadKey}
+        threadFilterQuery={threadFilterQuery}
+      />
       <SidebarGroup className="px-2 py-2">
         <div className="mb-1 flex items-center justify-between pl-2 pr-1.5">
           <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/60">
@@ -2803,6 +3033,7 @@ export default function Sidebar() {
   const projects = useStore(useShallow(selectProjectsAcrossEnvironments));
   const sidebarThreads = useStore(useShallow(selectSidebarThreadsAcrossEnvironments));
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
+  const pinnedThreadKeys = useUiStateStore((store) => store.pinnedThreadKeys);
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const reorderProjects = useUiStateStore((store) => store.reorderProjects);
   const navigate = useNavigate();
@@ -3092,7 +3323,9 @@ export default function Sidebar() {
       sortedProjects.flatMap((project) => {
         const projectThreads = sortThreads(
           (threadsByProjectKey.get(project.projectKey) ?? []).filter(
-            (thread) => thread.archivedAt === null,
+            (thread) =>
+              thread.archivedAt === null &&
+              !pinnedThreadKeys[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
           ),
           sidebarThreadSortOrder,
         );
@@ -3124,6 +3357,7 @@ export default function Sidebar() {
     [
       sidebarThreadSortOrder,
       expandedThreadListsByProject,
+      pinnedThreadKeys,
       projectExpandedById,
       routeThreadKey,
       sortedProjects,

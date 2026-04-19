@@ -1,4 +1,5 @@
 import {
+  type ClientSettings,
   CommandId,
   DEFAULT_SERVER_SETTINGS,
   type DesktopBridge,
@@ -528,7 +529,7 @@ describe("wsApi", () => {
   });
 
   it("reads and writes persistence through the desktop bridge when available", async () => {
-    const clientSettings = {
+    const clientSettings: ClientSettings = {
       confirmThreadArchive: true,
       confirmThreadDelete: false,
       diffWordWrap: true,
@@ -587,7 +588,7 @@ describe("wsApi", () => {
   it("falls back to browser storage for persistence when the desktop bridge is missing", async () => {
     const { createLocalApi } = await import("./localApi");
     const api = createLocalApi(rpcClientMock as never);
-    const clientSettings = {
+    const clientSettings: ClientSettings = {
       confirmThreadArchive: true,
       confirmThreadDelete: false,
       diffWordWrap: true,
