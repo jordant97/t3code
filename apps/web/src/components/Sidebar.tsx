@@ -1123,17 +1123,18 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       const query = threadFilterQuery.toLowerCase();
       filteredThreads = filteredThreads.filter(
         (thread) =>
-          thread.id.toLowerCase().includes(query) ||
-          thread.title.toLowerCase().includes(query),
+          thread.id.toLowerCase().includes(query) || thread.title.toLowerCase().includes(query),
       );
     }
     const sorted = sortThreads(filteredThreads, threadSortOrder);
     // Sort pinned threads to the top while preserving relative order
     const pinned = sorted.filter(
-      (thread) => pinnedThreadKeys[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+      (thread) =>
+        pinnedThreadKeys[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
     );
     const unpinned = sorted.filter(
-      (thread) => !pinnedThreadKeys[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+      (thread) =>
+        !pinnedThreadKeys[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
     );
     const visibleProjectThreads = [...pinned, ...unpinned];
     const projectStatus = resolveProjectStatusIndicator(
@@ -1187,7 +1188,8 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
     };
     const hasActiveFilter = threadFilterQuery.length > 0;
     // When filtering, show all matches — no preview limit or overflow
-    const hasOverflowingThreads = !hasActiveFilter && visibleProjectThreads.length > THREAD_PREVIEW_LIMIT;
+    const hasOverflowingThreads =
+      !hasActiveFilter && visibleProjectThreads.length > THREAD_PREVIEW_LIMIT;
     const previewThreads =
       hasActiveFilter || isThreadListExpanded || !hasOverflowingThreads
         ? visibleProjectThreads
@@ -1208,7 +1210,9 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       ? []
       : visibleProjectThreads.filter(
           (thread) =>
-            !visibleThreadKeys.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+            !visibleThreadKeys.has(
+              scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+            ),
         );
     return {
       hasOverflowingThreads,
@@ -1216,8 +1220,12 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
         hiddenThreads.map((thread) => resolveProjectThreadStatus(thread)),
       ),
       renderedThreads,
-      showEmptyThreadState: (projectExpanded || hasActiveFilter) && visibleProjectThreads.length === 0,
-      shouldShowThreadPanel: projectExpanded || pinnedCollapsedThread !== null || (hasActiveFilter && visibleProjectThreads.length > 0),
+      showEmptyThreadState:
+        (projectExpanded || hasActiveFilter) && visibleProjectThreads.length === 0,
+      shouldShowThreadPanel:
+        projectExpanded ||
+        pinnedCollapsedThread !== null ||
+        (hasActiveFilter && visibleProjectThreads.length > 0),
     };
   }, [
     isThreadListExpanded,
@@ -2638,9 +2646,7 @@ const SidebarProjectsContent = memo(function SidebarProjectsContent(
                     aria-label="Filter threads"
                     data-testid="sidebar-filter-threads-trigger"
                     className={`inline-flex size-5 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground ${
-                      showThreadFilter
-                        ? "text-primary"
-                        : "text-muted-foreground/60"
+                      showThreadFilter ? "text-primary" : "text-muted-foreground/60"
                     }`}
                     onClick={() => {
                       if (showThreadFilter) {

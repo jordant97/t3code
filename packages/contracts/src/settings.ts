@@ -67,9 +67,7 @@ export const ClientSettingsSchema = Schema.Struct({
   timestampFormat: TimestampFormat.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_TIMESTAMP_FORMAT)),
   ),
-  enableTurnCompletionSound: Schema.Boolean.pipe(
-    Schema.withDecodingDefault(Effect.succeed(true)),
-  ),
+  enableTurnCompletionSound: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   turnCompletionSound: CompletionSoundOption.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_COMPLETION_SOUND)),
   ),

@@ -178,7 +178,12 @@ function playCelebration(ctx: AudioContext): void {
   // Sparkle shimmer at the end
   const sparkleStart = now + notes.length * 0.06;
   for (let i = 0; i < 3; i++) {
-    tone(ctx, { freq: 2600 + i * 400, time: sparkleStart + i * 0.04, duration: 0.12, volume: 0.06 });
+    tone(ctx, {
+      freq: 2600 + i * 400,
+      time: sparkleStart + i * 0.04,
+      duration: 0.12,
+      volume: 0.06,
+    });
   }
 }
 

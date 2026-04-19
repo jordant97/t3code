@@ -922,16 +922,13 @@ export function GeneralSettingsPanel() {
           resetAction={
             settings.enableTurnCompletionSound !==
               DEFAULT_UNIFIED_SETTINGS.enableTurnCompletionSound ||
-            settings.turnCompletionSound !==
-              DEFAULT_UNIFIED_SETTINGS.turnCompletionSound ? (
+            settings.turnCompletionSound !== DEFAULT_UNIFIED_SETTINGS.turnCompletionSound ? (
               <SettingResetButton
                 label="sound on task completion"
                 onClick={() =>
                   updateSettings({
-                    enableTurnCompletionSound:
-                      DEFAULT_UNIFIED_SETTINGS.enableTurnCompletionSound,
-                    turnCompletionSound:
-                      DEFAULT_UNIFIED_SETTINGS.turnCompletionSound,
+                    enableTurnCompletionSound: DEFAULT_UNIFIED_SETTINGS.enableTurnCompletionSound,
+                    turnCompletionSound: DEFAULT_UNIFIED_SETTINGS.turnCompletionSound,
                   })
                 }
               />
@@ -957,11 +954,7 @@ export function GeneralSettingsPanel() {
                 <Select
                   value={settings.turnCompletionSound}
                   onValueChange={(value) => {
-                    if (
-                      COMPLETION_SOUND_OPTIONS.includes(
-                        value as CompletionSound,
-                      )
-                    ) {
+                    if (COMPLETION_SOUND_OPTIONS.includes(value as CompletionSound)) {
                       updateSettings({
                         turnCompletionSound: value as CompletionSound,
                       });
@@ -969,25 +962,14 @@ export function GeneralSettingsPanel() {
                     }
                   }}
                 >
-                  <SelectTrigger
-                    className="w-full sm:w-40"
-                    aria-label="Notification sound"
-                  >
+                  <SelectTrigger className="w-full sm:w-40" aria-label="Notification sound">
                     <SelectValue>
-                      {
-                        COMPLETION_SOUND_LABELS[
-                          settings.turnCompletionSound
-                        ]
-                      }
+                      {COMPLETION_SOUND_LABELS[settings.turnCompletionSound]}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectPopup align="end" alignItemWithTrigger={false}>
                     {COMPLETION_SOUND_OPTIONS.map((sound) => (
-                      <SelectItem
-                        key={sound}
-                        hideIndicator
-                        value={sound}
-                      >
+                      <SelectItem key={sound} hideIndicator value={sound}>
                         {COMPLETION_SOUND_LABELS[sound]}
                       </SelectItem>
                     ))}
@@ -996,9 +978,7 @@ export function GeneralSettingsPanel() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() =>
-                    playTurnCompletionSound(settings.turnCompletionSound)
-                  }
+                  onClick={() => playTurnCompletionSound(settings.turnCompletionSound)}
                   aria-label="Preview notification sound"
                 >
                   <PlayIcon className="size-4" />

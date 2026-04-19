@@ -570,7 +570,10 @@ function applyRecoveredEventBatch(
       const postState = useStore.getState();
       for (const [threadId, prevOrchStatus] of preBatchOrchestrationStates) {
         if (prevOrchStatus !== "running") continue;
-        const thread = selectThreadByRef(postState, scopeThreadRef(environmentId, threadId as ThreadId));
+        const thread = selectThreadByRef(
+          postState,
+          scopeThreadRef(environmentId, threadId as ThreadId),
+        );
         if (!thread) continue;
         if (thread.session?.orchestrationStatus === "running") continue;
         // Don't play sound if the user manually stopped/interrupted the session.
@@ -578,7 +581,8 @@ function applyRecoveredEventBatch(
         // may report "ready" even for interrupted turns (race in ProviderRuntimeIngestion).
         const postStatus = thread.session?.orchestrationStatus;
         if (postStatus === "stopped" || postStatus === "interrupted") continue;
-        if (thread.latestTurn?.state === "interrupted" || thread.latestTurn?.state === "error") continue;
+        if (thread.latestTurn?.state === "interrupted" || thread.latestTurn?.state === "error")
+          continue;
         playTurnCompletionSound(clientSettings.turnCompletionSound);
         break; // One sound per batch is enough
       }
